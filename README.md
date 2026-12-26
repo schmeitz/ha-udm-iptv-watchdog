@@ -1,6 +1,30 @@
-# UDM IPTV Watchdog voor Home Assistant
+<p align="center">
+  <img src=".github/social-preview.png" alt="UDM IPTV Watchdog" width="720">
+</p>
 
-**[Nederlands](#nederlands)** · **[English](#english)**
+<h1 align="center">UDM IPTV Watchdog</h1>
+
+<p align="center">
+  <strong>Home Assistant-app die de tv werkend houdt op een UniFi-gateway met udm-iptv</strong><br>
+  <em>Home Assistant app that keeps IPTV working on a UniFi gateway with udm-iptv</em>
+</p>
+
+<p align="center">
+  <a href="https://github.com/schmeitz/ha-udm-iptv-watchdog/releases"><img src="https://img.shields.io/github/v/release/schmeitz/ha-udm-iptv-watchdog?style=flat-square&color=18BCF2" alt="Release"></a>
+  <img src="https://img.shields.io/badge/Home%20Assistant-app-18BCF2?style=flat-square&logo=homeassistant&logoColor=white" alt="Home Assistant app">
+  <img src="https://img.shields.io/badge/aarch64-yes-0B2A4A?style=flat-square" alt="aarch64">
+  <img src="https://img.shields.io/badge/amd64-yes-0B2A4A?style=flat-square" alt="amd64">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/schmeitz/ha-udm-iptv-watchdog?style=flat-square" alt="License"></a>
+  <a href="https://github.com/schmeitz/ha-udm-iptv-watchdog/issues"><img src="https://img.shields.io/github/issues/schmeitz/ha-udm-iptv-watchdog?style=flat-square" alt="Issues"></a>
+</p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fschmeitz%2Fha-udm-iptv-watchdog"><img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Add repository to Home Assistant"></a>
+</p>
+
+<p align="center">
+  <strong><a href="#nederlands">Nederlands</a></strong> · <strong><a href="#english">English</a></strong>
+</p>
 
 ---
 
@@ -8,6 +32,13 @@
 
 Een Home Assistant-app (add-on) die de tv werkend houdt op een UniFi-gateway
 waarop [udm-iptv](https://github.com/fabianishere/udm-iptv) draait.
+
+| | |
+| --- | --- |
+| 🔍 **Bewaakt** | Controleert de gateway om de paar minuten via SSH |
+| 💾 **Bewaart** | Houdt een kopie van je werkende udm-iptv-configuratie bij |
+| 🛠️ **Herstelt** | Installeert udm-iptv opnieuw en zet je configuratie terug |
+| 🔔 **Meldt** | Drie entiteiten en een melding in Home Assistant, in het Nederlands of Engels |
 
 ### Het probleem
 
@@ -83,6 +114,13 @@ udm-iptv-project.
 
 A Home Assistant app (add-on) that keeps IPTV working on a UniFi gateway that
 uses [udm-iptv](https://github.com/fabianishere/udm-iptv).
+
+| | |
+| --- | --- |
+| 🔍 **Watches** | Checks the gateway over SSH every few minutes |
+| 💾 **Backs up** | Keeps a copy of your working udm-iptv configuration |
+| 🛠️ **Repairs** | Reinstalls udm-iptv and restores your configuration |
+| 🔔 **Reports** | Three entities and a notification in Home Assistant, in English or Dutch |
 
 ### The problem
 
