@@ -38,3 +38,9 @@ configuration:
   notifications:
     name: Meldingen
     description: Maak een blijvende melding in Home Assistant na een herstel of een fout.
+  language:
+    name: Taal van meldingen
+    description: >-
+      Taal van de meldingen en statusteksten in Home Assistant. Met auto volgt
+      de app de taal die in Home Assistant is ingesteld. Het logboek blijft
+      Engels.

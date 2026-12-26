@@ -55,7 +55,9 @@ installeert.
 
 ### Status
 
-Vroege release. Ervaringen met andere apparaten en firmwareversies zijn welkom
+Vroege release. Controle en herstel zijn getest op een UCG Max (firmware
+6.0.19) door udm-iptv te verwijderen; het gedrag na een echte firmware-update
+is nog niet bevestigd. Ervaringen met andere apparaten en firmwareversies zijn welkom
 via de [issues](https://github.com/schmeitz/ha-udm-iptv-watchdog/issues).
 
 ### Makers
@@ -126,7 +128,9 @@ installing.
 
 ### Status
 
-Early release. Reports from other devices and firmware versions are welcome
+Early release. Checking and repairing were tested on a UCG Max (firmware
+6.0.19) by removing udm-iptv; the behaviour after a real firmware update has
+not been confirmed yet. Reports from other devices and firmware versions are welcome
 through the [issues](https://github.com/schmeitz/ha-udm-iptv-watchdog/issues).
 
 ### Credits

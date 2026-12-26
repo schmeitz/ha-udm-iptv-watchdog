@@ -152,7 +152,7 @@ connect() {
             return $?
         fi
         CONN_STATE=host_key_changed
-        CONN_DETAIL="The SSH host key of the gateway changed (often after a firmware update)"
+        CONN_DETAIL=$(L "The SSH host key of the gateway changed (often after a firmware update)" "De SSH-hostsleutel van de gateway is gewijzigd (vaak na een firmware-update)")
         return 1
     fi
 
@@ -164,9 +164,9 @@ connect() {
                 install_public_key
                 return 0
             fi
-            CONN_DETAIL="Key and password were both refused"
+            CONN_DETAIL=$(L "Key and password were both refused" "Sleutel en wachtwoord zijn allebei geweigerd")
         else
-            CONN_DETAIL="The SSH key was refused and no password is configured"
+            CONN_DETAIL=$(L "The SSH key was refused and no password is configured" "De SSH-sleutel is geweigerd en er is geen wachtwoord ingesteld")
         fi
         CONN_STATE=auth_failed
         return 1
@@ -233,8 +233,32 @@ publish() {
     ha_post "states/${ENTITY_OK}" "$(jq -cn --arg s "${ok}" --arg detail "${detail}" \
         '{state: $s, attributes: {friendly_name: "UDM IPTV", device_class: "running", detail: $detail}}')"
 
-    ha_post "states/${ENTITY_LAST_REPAIR}" "$(jq -cn --arg s "${last_repair:-unknown}" \
-        '{state: $s, attributes: {friendly_name: "UDM IPTV last repair", device_class: "timestamp"}}')"
+    ha_post "states/${ENTITY_LAST_REPAIR}" "$(jq -cn --arg n "$(L "UDM IPTV last repair" "UDM IPTV laatste herstel")" --arg s "${last_repair:-unknown}" \
+        '{state: $s, attributes: {friendly_name: $n, device_class: "timestamp"}}')"
+}
+
+# Language of the texts shown in Home Assistant: the configured one, or
+# the language Home Assistant itself is set to. Log lines stay English.
+UI_LANG=en
+detect_language() {
+    local lang
+    lang=$(bashio::config 'language' 2>/dev/null)
+    if [[ "${lang}" != "en" && "${lang}" != "nl" ]]; then
+        lang=""
+        if [[ -n "${SUPERVISOR_TOKEN:-}" ]]; then
+            lang=$(curl -sS -m 10 -H "Authorization: Bearer ${SUPERVISOR_TOKEN}" \
+                http://supervisor/core/api/config 2>/dev/null | jq -r '.language // empty' 2>/dev/null)
+        fi
+    fi
+    case "${lang}" in
+        nl*) UI_LANG=nl ;;
+        *)   UI_LANG=en ;;
+    esac
+}
+
+# L <english> <dutch>
+L() {
+    if [[ "${UI_LANG}" == "nl" ]]; then echo "$2"; else echo "$1"; fi
 }
 
 # Persistent notification, once per distinct situation.
@@ -302,13 +326,13 @@ run_probe() {
 
 describe() {
     case "$1" in
-        ok)              echo "udm-iptv is installed and running" ;;
-        package_missing) echo "The udm-iptv package is not installed on the gateway" ;;
-        config_missing)  echo "The configuration file /etc/udm-iptv.conf is missing" ;;
-        service_down)    echo "The udm-iptv service is not running (${P_ACTIVE})" ;;
-        proxy_down)      echo "The IGMP proxy process is not running" ;;
-        no_address)      echo "The IPTV interface ${P_IFACE} has no IPv4 address" ;;
-        probe_failed)    echo "The health probe could not be run on the gateway" ;;
+        ok)              L "udm-iptv is installed and running" "udm-iptv is geïnstalleerd en draait" ;;
+        package_missing) L "The udm-iptv package is not installed on the gateway" "Het pakket udm-iptv is niet geïnstalleerd op de gateway" ;;
+        config_missing)  L "The configuration file /etc/udm-iptv.conf is missing" "Het configuratiebestand /etc/udm-iptv.conf ontbreekt" ;;
+        service_down)    L "The udm-iptv service is not running (${P_ACTIVE})" "De dienst udm-iptv draait niet (${P_ACTIVE})" ;;
+        proxy_down)      L "The IGMP proxy process is not running" "Het IGMP-proxyproces draait niet" ;;
+        no_address)      L "The IPTV interface ${P_IFACE} has no IPv4 address" "De IPTV-interface ${P_IFACE} heeft geen IPv4-adres" ;;
+        probe_failed)    L "The health probe could not be run on the gateway" "De controle kon niet op de gateway worden uitgevoerd" ;;
         *)               echo "$1" ;;
     esac
 }
@@ -343,13 +367,22 @@ repair() {
 
     bashio::log.warning "Repairing udm-iptv on the gateway (${mode})"
     rssh "sh -s -- ${mode} ${UDM_IPTV_VERSION}" <"${REMOTE_DIR}/repair.sh" 2>&1 \
-        | while IFS= read -r line; do bashio::log.info "${line}"; done
+        | while IFS= read -r line; do
+            case "${line}" in
+                # udm-iptv 3.0.6 prints these when apt preconfigures it before
+                # its files are unpacked. Harmless: the configuration comes
+                # from the backup. Hidden so they do not look like a failure.
+                *"profiles/custom.profile: No such file"* | *"failed to preconfigure"*) continue ;;
+                "(Reading database"* | "") continue ;;
+            esac
+            bashio::log.info "${line}"
+        done
     return "${PIPESTATUS[0]}"
 }
 
 # $1 = "" (scheduled) | repair | reinstall
 cycle() {
-    local command="${1:-}" mode detail before now rc
+    local command="${1:-}" mode detail logdetail before now rc
 
     P_PKG="" P_VERSION="" P_CONF="" P_IFACE="" P_ACTIVE="" P_PROXY="" P_ADDR="" P_FIRMWARE=""
 
@@ -357,13 +390,15 @@ cycle() {
         bashio::log.warning "${CONN_STATE}: ${CONN_DETAIL}"
         publish "${CONN_STATE}" "${CONN_DETAIL}"
         if [[ "${CONN_STATE}" != "unreachable" ]]; then
-            notify "${CONN_STATE}" "UDM IPTV Watchdog cannot log in" "${CONN_DETAIL}. See the app log and documentation."
+            notify "${CONN_STATE}" "$(L 'UDM IPTV Watchdog cannot log in' 'UDM IPTV Watchdog kan niet inloggen')" \
+                "${CONN_DETAIL}. $(L 'See the app log and documentation.' 'Zie het logboek en de documentatie van de app.')"
         fi
         return 0
     fi
 
     run_probe
     detail=$(describe "${STATUS}")
+    logdetail=$(UI_LANG=en describe "${STATUS}")
 
     if [[ "${STATUS}" == "ok" && "${command}" != "reinstall" && "${command}" != "repair" ]]; then
         backup_config
@@ -373,22 +408,23 @@ cycle() {
     fi
 
     if [[ "${STATUS}" == "probe_failed" ]]; then
-        bashio::log.warning "${detail}"
+        bashio::log.warning "${logdetail}"
         publish probe_failed "${detail}"
         return 0
     fi
 
-    [[ "${STATUS}" == "ok" ]] || bashio::log.warning "${detail}"
+    [[ "${STATUS}" == "ok" ]] || bashio::log.warning "${logdetail}"
 
     if [[ -z "${command}" ]]; then
         if ! bashio::config.true 'auto_repair'; then
-            publish "${STATUS}" "${detail} (automatic repair is off)"
-            notify "${STATUS}" "KPN/IPTV problem on the gateway" "${detail}. Automatic repair is off."
+            publish "${STATUS}" "${detail} $(L '(automatic repair is off)' '(automatisch herstellen staat uit)')"
+            notify "${STATUS}" "$(L 'IPTV problem on the gateway' 'IPTV-probleem op de gateway')" \
+                "${detail}. $(L 'Automatic repair is off.' 'Automatisch herstellen staat uit.')"
             return 0
         fi
         now=$(date +%s)
         if ((now - LAST_ATTEMPT < REPAIR_COOLDOWN)); then
-            publish "${STATUS}" "${detail} (waiting before the next repair attempt)"
+            publish "${STATUS}" "${detail} $(L '(waiting before the next repair attempt)' '(wacht tot de volgende herstelpoging)')"
             return 0
         fi
     fi
@@ -406,21 +442,22 @@ cycle() {
     if [[ "${mode}" != "restart" && ! -s "${BACKUP}" ]]; then
         rc=3
     else
-        publish repairing "${detail}; repair in progress (${mode})"
+        publish repairing "${detail}; $(L 'repair in progress' 'herstel is bezig') (${mode})"
         repair "${mode}"
         rc=$?
     fi
     if [[ "${rc}" == "3" ]]; then
-        detail="${detail}. No configuration backup is available, so it cannot be restored automatically: run the udm-iptv installer on the gateway once"
-        bashio::log.error "${detail}"
+        logdetail="${logdetail}. No configuration backup is available, so it cannot be restored automatically: run the udm-iptv installer on the gateway once"
+        detail="${detail}. $(L 'No configuration backup is available, so it cannot be restored automatically: run the udm-iptv installer on the gateway once' 'Er is geen back-up van de configuratie, dus automatisch terugzetten kan niet: voer de installatie van udm-iptv eenmalig zelf uit op de gateway')"
+        bashio::log.error "${logdetail}"
         publish no_backup "${detail}"
-        notify no_backup "UDM IPTV Watchdog cannot repair" "${detail}."
+        notify no_backup "$(L 'UDM IPTV Watchdog cannot repair' 'UDM IPTV Watchdog kan niet herstellen')" "${detail}."
         return 0
     fi
 
     sleep "${SETTLE_SECONDS}"
     if ! connect; then
-        publish repair_failed "Lost the connection to the gateway after the repair"
+        publish repair_failed "$(L 'Lost the connection to the gateway after the repair' 'De verbinding met de gateway viel weg na het herstel')"
         return 0
     fi
     run_probe
@@ -428,16 +465,17 @@ cycle() {
     if [[ "${STATUS}" == "ok" ]]; then
         now_iso >"${LAST_REPAIR_FILE}"
         bashio::log.info "Repair succeeded (${mode}); udm-iptv is running again"
-        publish ok "Repaired (${mode}) after: $(describe "${before}")"
+        publish ok "$(L 'Repaired' 'Hersteld') (${mode}); $(L 'cause' 'oorzaak'): $(describe "${before}")"
         LAST_NOTIFIED=""
-        notify "repaired-$(cat "${LAST_REPAIR_FILE}")" "IPTV repaired" \
-            "udm-iptv was repaired on the gateway (${mode}). Cause: $(describe "${before}")."
+        notify "repaired-$(cat "${LAST_REPAIR_FILE}")" "$(L 'IPTV repaired' 'IPTV hersteld')" \
+            "$(L 'udm-iptv was repaired on the gateway' 'udm-iptv is hersteld op de gateway') (${mode}). $(L 'Cause' 'Oorzaak'): $(describe "${before}")."
         backup_config
     else
-        detail="Repair (${mode}, exit ${rc}) did not help: $(describe "${STATUS}")"
-        bashio::log.error "${detail}"
+        logdetail="Repair (${mode}, exit ${rc}) did not help: $(UI_LANG=en describe "${STATUS}")"
+        detail="$(L 'Repair' 'Herstel') (${mode}, exit ${rc}) $(L 'did not help' 'hielp niet'): $(describe "${STATUS}")"
+        bashio::log.error "${logdetail}"
         publish repair_failed "${detail}"
-        notify repair_failed "IPTV repair failed" "${detail}. See the app log."
+        notify repair_failed "$(L 'IPTV repair failed' 'IPTV-herstel mislukt')" "${detail}. $(L 'See the app log.' 'Zie het logboek van de app.')"
     fi
 }
 
@@ -487,6 +525,7 @@ wait_for_next() {
 
 main() {
     ensure_key
+    detect_language
     bashio::log.info "Watching udm-iptv on ${GW_USER}@${GW_HOST}:${GW_PORT} every ${CHECK_INTERVAL}s"
     print_public_key
 

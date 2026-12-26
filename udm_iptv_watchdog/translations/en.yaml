@@ -37,3 +37,9 @@ configuration:
   notifications:
     name: Notifications
     description: Create a persistent notification in Home Assistant after a repair or a failure.
+  language:
+    name: Language of notifications
+    description: >-
+      Language of the notifications and status texts in Home Assistant. With
+      auto the app follows the language Home Assistant is set to. The log
+      stays English.

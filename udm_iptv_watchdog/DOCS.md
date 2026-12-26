@@ -90,6 +90,7 @@ een firmware-update niet terugzetten.
 | `udm_iptv_version` | `3.0.6` | udm-iptv-release die wordt geïnstalleerd als het pakket ontbreekt |
 | `accept_changed_host_key` | `false` | Blijven werken als de SSH-hostsleutel van de gateway is veranderd |
 | `notifications` | `true` | Blijvende melding na een herstel of een fout |
+| `language` | `auto` | Taal van meldingen en statusteksten: `auto` volgt de taal van Home Assistant, of kies `nl` of `en`. Het logboek blijft Engels |
 
 #### Het SSH-wachtwoord bewaren of niet
 
@@ -239,6 +240,13 @@ switch (IGMP-snooping) of in de decoder ziet hij niet.
   ondersteuning van apparaten horen bij het udm-iptv-project.
 - Werkt het officiële installatiescript van udm-iptv niet op een bepaald model
   of een bepaalde firmware, dan werkt deze app daar ook niet.
+- De IGMP-proxy `improxy` hoort bij de firmware van UniFi en is niet los te
+  installeren. Ontbreekt hij, dan installeert de app `igmpproxy` uit Debian
+  en zet `IPTV_IGMPPROXY_PROGRAM="igmpproxy"` in `/etc/udm-iptv.conf`. Dat
+  staat dan in het logboek. Verwijder `improxy` dus niet zelf.
+- Het herstel is getest door udm-iptv van een UCG Max (firmware 6.0.19) te
+  verwijderen. Het gedrag na een echte firmware-update, en of de SSH-sleutel
+  die overleeft, is nog niet bevestigd.
 - Apps draaien alleen op `aarch64` en `amd64`.
 
 ### Makers en licentie
@@ -339,6 +347,7 @@ a firmware update.
 | `udm_iptv_version` | `3.0.6` | udm-iptv release that is installed when the package is missing |
 | `accept_changed_host_key` | `false` | Keep working when the SSH host key of the gateway changed |
 | `notifications` | `true` | Persistent notification after a repair or failure |
+| `language` | `auto` | Language of notifications and status texts: `auto` follows the language of Home Assistant, or choose `nl` or `en`. The log stays English |
 
 #### Should I store the SSH password?
 
@@ -480,6 +489,13 @@ switch (IGMP snooping) or the decoder are outside its view.
   support belong to the udm-iptv project.
 - A gateway model or firmware on which the official udm-iptv installer does not
   work will not work with this app either.
+- The IGMP proxy `improxy` is part of the UniFi firmware and cannot be
+  installed separately. When it is missing, the app installs `igmpproxy`
+  from Debian and sets `IPTV_IGMPPROXY_PROGRAM="igmpproxy"` in
+  `/etc/udm-iptv.conf`. The log says so. Do not remove `improxy` yourself.
+- The repair was tested by removing udm-iptv from a UCG Max (firmware
+  6.0.19). The behaviour after a real firmware update, and whether the SSH
+  key survives one, has not been confirmed yet.
 - Apps only run on `aarch64` and `amd64`.
 
 ### Credits and license

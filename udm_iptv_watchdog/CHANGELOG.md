@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Notifications and status texts follow the language of Home Assistant
+  (Dutch or English); the new option `language` can force one of them.
+- Two harmless installer lines of udm-iptv 3.0.6 no longer show up in the log
+  during a repair.
+- Documentation: the IGMP proxy fallback and what has been tested.
+
 ## 0.1.1
 
 - Fixed: the app restarted in a loop right after the first check, because the
