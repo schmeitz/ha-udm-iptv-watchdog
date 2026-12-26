@@ -39,6 +39,7 @@ waarop [udm-iptv](https://github.com/fabianishere/udm-iptv) draait.
 | 💾 **Bewaart** | Houdt een kopie van je werkende udm-iptv-configuratie bij |
 | 🛠️ **Herstelt** | Installeert udm-iptv opnieuw en zet je configuratie terug |
 | 🔔 **Meldt** | Drie entiteiten en een melding in Home Assistant, in het Nederlands of Engels |
+| ⚙️ **Stelt in** | Kies de IGMP-proxy en zet quickleave aan voor sneller zappen |
 
 ### Het probleem
 
@@ -57,6 +58,9 @@ installatie opnieuw uitvoert.
   release opnieuw, zet je configuratie terug en start de dienst.
 - Toont de toestand in Home Assistant met drie entiteiten en kan na een herstel
   een melding maken.
+- Laat je de IGMP-proxy kiezen en quickleave aan- of uitzetten, wat het
+  zappen merkbaar vlotter kan maken. Uitleg staat in de
+  [handleiding](udm_iptv_watchdog/DOCS.md).
 
 ### Installatie
 
@@ -121,6 +125,7 @@ uses [udm-iptv](https://github.com/fabianishere/udm-iptv).
 | 💾 **Backs up** | Keeps a copy of your working udm-iptv configuration |
 | 🛠️ **Repairs** | Reinstalls udm-iptv and restores your configuration |
 | 🔔 **Reports** | Three entities and a notification in Home Assistant, in English or Dutch |
+| ⚙️ **Tunes** | Choose the IGMP proxy and turn on quickleave for faster zapping |
 
 ### The problem
 
@@ -138,6 +143,9 @@ stops working until someone logs in over SSH and runs the installer again.
   restores your configuration and restarts the service.
 - Shows the state in Home Assistant with three entities and can create a
   notification after a repair.
+- Lets you choose the IGMP proxy and turn quickleave on or off, which can
+  make zapping noticeably smoother. See the
+  [documentation](udm_iptv_watchdog/DOCS.md).
 
 ### Installation
 
