@@ -86,8 +86,8 @@ installeert.
 
 ### Status
 
-Vroege release. Controle en herstel zijn getest op een UCG Max (firmware
-6.0.19) door udm-iptv te verwijderen; het gedrag na een echte firmware-update
+Vroege release. Getest op een UCG Max, UCG Ultra en Dream Machine SE. Op de UCG Max (firmware
+6.0.19) is het herstel getest door udm-iptv te verwijderen; het gedrag na een echte firmware-update
 is nog niet bevestigd. Ervaringen met andere apparaten en firmwareversies zijn welkom
 via de [issues](https://github.com/schmeitz/ha-udm-iptv-watchdog/issues).
 
@@ -166,8 +166,8 @@ installing.
 
 ### Status
 
-Early release. Checking and repairing were tested on a UCG Max (firmware
-6.0.19) by removing udm-iptv; the behaviour after a real firmware update has
+Early release. Tested on a UCG Max, UCG Ultra and Dream Machine SE. On the UCG Max (firmware
+6.0.19) the repair was tested by removing udm-iptv; the behaviour after a real firmware update has
 not been confirmed yet. Reports from other devices and firmware versions are welcome
 through the [issues](https://github.com/schmeitz/ha-udm-iptv-watchdog/issues).
 
