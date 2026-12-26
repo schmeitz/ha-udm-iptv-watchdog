@@ -351,6 +351,26 @@ backup_config() {
     rm -f "${tmp}"
 }
 
+# Applies the proxy preferences from the app options on the gateway.
+# Returns 0 when something was changed there, 1 otherwise.
+apply_settings() {
+    local proxy quickleave out line
+    proxy=$(bashio::config 'igmp_proxy' 2>/dev/null)
+    quickleave=$(bashio::config 'quickleave' 2>/dev/null)
+    case "${proxy}" in improxy | igmpproxy) ;; *) proxy=keep ;; esac
+    case "${quickleave}" in on | off) ;; *) quickleave=keep ;; esac
+    [[ "${proxy}" == "keep" && "${quickleave}" == "keep" ]] && return 1
+
+    out=$(rssh "sh -s -- ${proxy} ${quickleave}" <"${REMOTE_DIR}/settings.sh" 2>&1)
+    while IFS= read -r line; do
+        case "${line}" in
+            "settings="* | "" | "(Reading database"*) ;;
+            *) bashio::log.info "${line}" ;;
+        esac
+    done <<<"${out}"
+    grep -q '^settings=changed' <<<"${out}"
+}
+
 # $1 = restart | restore | reinstall
 repair() {
     local mode="$1"
@@ -399,6 +419,13 @@ cycle() {
     run_probe
     detail=$(describe "${STATUS}")
     logdetail=$(UI_LANG=en describe "${STATUS}")
+
+    if [[ "${STATUS}" == "ok" ]] && apply_settings; then
+        sleep "${SETTLE_SECONDS}"
+        run_probe
+        detail=$(describe "${STATUS}")
+        logdetail=$(UI_LANG=en describe "${STATUS}")
+    fi
 
     if [[ "${STATUS}" == "ok" && "${command}" != "reinstall" && "${command}" != "repair" ]]; then
         backup_config

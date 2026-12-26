@@ -44,3 +44,16 @@ configuration:
       Taal van de meldingen en statusteksten in Home Assistant. Met auto volgt
       de app de taal die in Home Assistant is ingesteld. Het logboek blijft
       Engels.
+  igmp_proxy:
+    name: IGMP-proxy
+    description: >-
+      Het programma dat het tv-verkeer doorgeeft. Met keep laat de app de
+      instelling van udm-iptv ongemoeid. improxy hoort bij de firmware van
+      UniFi; igmpproxy wordt zo nodig geïnstalleerd.
+  quickleave:
+    name: Quickleave (sneller zappen)
+    description: >-
+      Aan (on): een zender wordt direct afgemeld als je wegzapt, wat zappen
+      vloeiender maakt. Zet dit uit (off) als je meerdere tv-ontvangers hebt
+      en het beeld stilvalt wanneer een ander zapt. Met keep verandert de app
+      niets.

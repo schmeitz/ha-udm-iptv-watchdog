@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- New options `igmp_proxy` and `quickleave`: choose the IGMP proxy and turn
+  quickleave on or off from the app. The default `keep` changes nothing.
+- Documentation explains both, including the effect on zapping.
+
 ## 0.1.3
 
 - Documentation: tested on a UCG Max, a UCG Ultra and a Dream Machine SE.

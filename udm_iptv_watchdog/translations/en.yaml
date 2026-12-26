@@ -43,3 +43,15 @@ configuration:
       Language of the notifications and status texts in Home Assistant. With
       auto the app follows the language Home Assistant is set to. The log
       stays English.
+  igmp_proxy:
+    name: IGMP proxy
+    description: >-
+      The program that forwards the IPTV traffic. With keep the app leaves the
+      udm-iptv setting alone. improxy is part of the UniFi firmware; igmpproxy
+      is installed when needed.
+  quickleave:
+    name: Quickleave (faster zapping)
+    description: >-
+      On: a channel is left right away when you zap, which makes zapping
+      smoother. Turn it off when you have several IPTV decoders and the picture
+      freezes when someone else zaps. With keep the app changes nothing.

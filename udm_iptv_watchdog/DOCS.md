@@ -91,6 +91,36 @@ een firmware-update niet terugzetten.
 | `accept_changed_host_key` | `false` | Blijven werken als de SSH-hostsleutel van de gateway is veranderd |
 | `notifications` | `true` | Blijvende melding na een herstel of een fout |
 | `language` | `auto` | Taal van meldingen en statusteksten: `auto` volgt de taal van Home Assistant, of kies `nl` of `en`. Het logboek blijft Engels |
+| `igmp_proxy` | `keep` | IGMP-proxy die udm-iptv gebruikt: `keep` verandert niets, of kies `improxy` of `igmpproxy`. Zie hieronder |
+| `quickleave` | `keep` | Quickleave: `keep` verandert niets, `on` voor sneller zappen, `off` bij meerdere tv-ontvangers. Zie hieronder |
+
+#### IGMP-proxy en quickleave
+
+udm-iptv laat het tv-verkeer doorgeven door een IGMP-proxy. Er zijn er twee:
+`improxy`, die bij de firmware van UniFi hoort en de standaard is, en
+`igmpproxy` uit Debian. Beide werken; welke het prettigst zapt verschilt per
+situatie.
+
+**Quickleave** bepaalt wat er gebeurt als je wegzapt. Staat het aan, dan wordt
+de oude zender direct afgemeld bij je provider. Staat het uit, dan blijft de
+oude stream nog even binnenkomen naast de nieuwe, wat zappen trager of
+haperig kan maken.
+
+- **Eén tv-ontvanger:** zet `quickleave` op `on`.
+- **Meerdere ontvangers:** kijken twee ontvangers naar dezelfde zender en
+  zapt er één weg, dan kan het beeld op de andere kort stilvallen. Gebeurt
+  dat, zet `quickleave` dan op `off`.
+
+Goed om te weten: als de instelling in udm-iptv niet is ingevuld, staat
+quickleave bij `improxy` uit en bij `igmpproxy` aan. Een wissel van proxy kan
+het zappen dus merkbaar veranderen. Met `on` of `off` leg je het vast.
+
+Met `keep` (de standaard) blijft de app van deze instellingen af. Kies je iets
+anders, dan past de app bij de eerstvolgende controle twee regels aan in
+`/etc/udm-iptv.conf` op de gateway (`IPTV_IGMPPROXY_PROGRAM` en
+`IPTV_IGMPPROXY_DISABLE_QUICKLEAVE`) en herstart udm-iptv. De tv valt daarbij
+enkele seconden weg. Ontbreekt `improxy` op de gateway, dan blijft de huidige
+proxy in gebruik en staat dat in het logboek.
 
 #### Het SSH-wachtwoord bewaren of niet
 
@@ -349,6 +379,36 @@ a firmware update.
 | `accept_changed_host_key` | `false` | Keep working when the SSH host key of the gateway changed |
 | `notifications` | `true` | Persistent notification after a repair or failure |
 | `language` | `auto` | Language of notifications and status texts: `auto` follows the language of Home Assistant, or choose `nl` or `en`. The log stays English |
+| `igmp_proxy` | `keep` | IGMP proxy used by udm-iptv: `keep` changes nothing, or choose `improxy` or `igmpproxy`. See below |
+| `quickleave` | `keep` | Quickleave: `keep` changes nothing, `on` for faster zapping, `off` with several IPTV decoders. See below |
+
+#### IGMP proxy and quickleave
+
+udm-iptv forwards the IPTV traffic with an IGMP proxy. There are two:
+`improxy`, which is part of the UniFi firmware and the default, and
+`igmpproxy` from Debian. Both work; which one zaps best depends on your
+setup.
+
+**Quickleave** decides what happens when you zap away. When it is on, the old
+channel is left at your provider right away. When it is off, the old stream
+keeps coming in next to the new one for a while, which can make zapping slow
+or stuttering.
+
+- **One IPTV decoder:** set `quickleave` to `on`.
+- **Several decoders:** when two decoders watch the same channel and one
+  zaps away, the picture on the other can freeze briefly. If that happens,
+  set `quickleave` to `off`.
+
+Good to know: when the setting is not filled in in udm-iptv, quickleave is
+off with `improxy` and on with `igmpproxy`. Switching proxies can therefore
+change how zapping feels. `on` or `off` pins it down.
+
+With `keep` (the default) the app leaves these settings alone. With any other
+choice the app changes two lines in `/etc/udm-iptv.conf` on the gateway at
+the next check (`IPTV_IGMPPROXY_PROGRAM` and
+`IPTV_IGMPPROXY_DISABLE_QUICKLEAVE`) and restarts udm-iptv. The TV drops for
+a few seconds. When `improxy` is missing on the gateway, the current proxy
+stays in use and the log says so.
 
 #### Should I store the SSH password?
 
