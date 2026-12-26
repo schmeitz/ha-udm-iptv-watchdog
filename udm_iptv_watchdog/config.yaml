@@ -1,0 +1,36 @@
+name: UDM IPTV Watchdog
+version: "0.1.1"
+slug: udm_iptv_watchdog
+description: >-
+  Watches udm-iptv on a UniFi gateway over SSH and reinstalls it after a
+  firmware update removed it
+url: https://github.com/schmeitz/ha-udm-iptv-watchdog
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+stdin: true
+homeassistant_api: true
+options:
+  gateway_host: 192.168.1.1
+  gateway_port: 22
+  gateway_user: root
+  check_interval: 300
+  auto_repair: true
+  repair_cooldown: 900
+  udm_iptv_version: 3.0.6
+  accept_changed_host_key: false
+  notifications: true
+schema:
+  gateway_host: str
+  gateway_port: port
+  gateway_user: str
+  gateway_password: password?
+  check_interval: int(60,86400)
+  auto_repair: bool
+  repair_cooldown: int(300,86400)
+  udm_iptv_version: match(^[0-9]+\.[0-9]+\.[0-9]+$)
+  accept_changed_host_key: bool
+  notifications: bool

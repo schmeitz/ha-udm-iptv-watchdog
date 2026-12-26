@@ -1,0 +1,39 @@
+configuration:
+  gateway_host:
+    name: Gateway address
+    description: IP address or host name of the UniFi gateway that runs udm-iptv.
+  gateway_port:
+    name: SSH port
+    description: SSH port of the gateway. Normally 22.
+  gateway_user:
+    name: SSH user
+    description: User to log in with. UniFi gateways use root.
+  gateway_password:
+    name: SSH password (optional)
+    description: >-
+      Fallback for when the SSH key is refused, for example because a firmware
+      update removed it. The app then logs in with the password and puts its
+      key back. Leave empty to use the key only.
+  check_interval:
+    name: Check interval (seconds)
+    description: How often the gateway is checked.
+  auto_repair:
+    name: Repair automatically
+    description: >-
+      Reinstall or restart udm-iptv when a problem is found. When off, the app
+      only reports the problem.
+  repair_cooldown:
+    name: Pause between repair attempts (seconds)
+    description: Minimum time between two automatic repair attempts.
+  udm_iptv_version:
+    name: udm-iptv version
+    description: Release of udm-iptv that is installed when the package is missing.
+  accept_changed_host_key:
+    name: Accept a changed host key
+    description: >-
+      Keep working when the SSH host key of the gateway changed. Convenient
+      after firmware updates, but it removes the protection against another
+      device posing as the gateway.
+  notifications:
+    name: Notifications
+    description: Create a persistent notification in Home Assistant after a repair or a failure.

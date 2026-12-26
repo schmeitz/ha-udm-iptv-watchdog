@@ -1,0 +1,18 @@
+# Never commit keys or local secrets
+*.pem
+*.key
+id_*
+*.pub
+.env
+secrets.yaml
+
+# Editor and OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+__pycache__/
+
+# Local working files, not part of the published app
+/grafisch/
+/concepten/

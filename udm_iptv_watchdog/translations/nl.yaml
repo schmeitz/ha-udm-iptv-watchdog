@@ -1,0 +1,40 @@
+configuration:
+  gateway_host:
+    name: Adres van de gateway
+    description: IP-adres of hostnaam van de UniFi-gateway waarop udm-iptv draait.
+  gateway_port:
+    name: SSH-poort
+    description: SSH-poort van de gateway. Normaal 22.
+  gateway_user:
+    name: SSH-gebruiker
+    description: Gebruiker om mee in te loggen. UniFi-gateways gebruiken root.
+  gateway_password:
+    name: SSH-wachtwoord (optioneel)
+    description: >-
+      Reserve voor als de SSH-sleutel wordt geweigerd, bijvoorbeeld omdat een
+      firmware-update hem heeft verwijderd. De app logt dan in met het
+      wachtwoord en zet zijn sleutel terug. Laat leeg om alleen de sleutel te
+      gebruiken.
+  check_interval:
+    name: Controle-interval (seconden)
+    description: Hoe vaak de gateway wordt gecontroleerd.
+  auto_repair:
+    name: Automatisch herstellen
+    description: >-
+      Installeer of herstart udm-iptv zodra er een probleem is gevonden. Staat
+      dit uit, dan meldt de app het probleem alleen.
+  repair_cooldown:
+    name: Pauze tussen herstelpogingen (seconden)
+    description: Minimale tijd tussen twee automatische herstelpogingen.
+  udm_iptv_version:
+    name: Versie van udm-iptv
+    description: Release van udm-iptv die wordt geïnstalleerd als het pakket ontbreekt.
+  accept_changed_host_key:
+    name: Gewijzigde hostsleutel accepteren
+    description: >-
+      Blijf werken als de SSH-hostsleutel van de gateway is veranderd. Handig
+      na firmware-updates, maar het haalt de bescherming weg tegen een ander
+      apparaat dat zich als de gateway voordoet.
+  notifications:
+    name: Meldingen
+    description: Maak een blijvende melding in Home Assistant na een herstel of een fout.
