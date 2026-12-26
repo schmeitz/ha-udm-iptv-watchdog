@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- Documentation: tested on a UCG Max, a UCG Ultra and a Dream Machine SE.
+- No changes to how the app works.
+
 ## 0.1.2
 
 - Notifications and status texts follow the language of Home Assistant

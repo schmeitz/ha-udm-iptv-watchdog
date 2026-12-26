@@ -1,5 +1,5 @@
 name: UDM IPTV Watchdog
-version: "0.1.2"
+version: "0.1.3"
 slug: udm_iptv_watchdog
 description: >-
   Watches udm-iptv on a UniFi gateway over SSH and reinstalls it after a

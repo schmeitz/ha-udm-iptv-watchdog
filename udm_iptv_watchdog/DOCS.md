@@ -244,6 +244,7 @@ switch (IGMP-snooping) of in de decoder ziet hij niet.
   installeren. Ontbreekt hij, dan installeert de app `igmpproxy` uit Debian
   en zet `IPTV_IGMPPROXY_PROGRAM="igmpproxy"` in `/etc/udm-iptv.conf`. Dat
   staat dan in het logboek. Verwijder `improxy` dus niet zelf.
+- De app is getest op een UCG Max, een UCG Ultra en een Dream Machine SE.
 - Het herstel is getest door udm-iptv van een UCG Max (firmware 6.0.19) te
   verwijderen. Het gedrag na een echte firmware-update, en of de SSH-sleutel
   die overleeft, is nog niet bevestigd.
@@ -493,6 +494,7 @@ switch (IGMP snooping) or the decoder are outside its view.
   installed separately. When it is missing, the app installs `igmpproxy`
   from Debian and sets `IPTV_IGMPPROXY_PROGRAM="igmpproxy"` in
   `/etc/udm-iptv.conf`. The log says so. Do not remove `improxy` yourself.
+- The app has been tested on a UCG Max, a UCG Ultra and a Dream Machine SE.
 - The repair was tested by removing udm-iptv from a UCG Max (firmware
   6.0.19). The behaviour after a real firmware update, and whether the SSH
   key survives one, has not been confirmed yet.
