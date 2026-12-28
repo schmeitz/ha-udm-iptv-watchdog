@@ -57,3 +57,9 @@ configuration:
       vloeiender maakt. Zet dit uit (off) als je meerdere tv-ontvangers hebt
       en het beeld stilvalt wanneer een ander zapt. Met keep verandert de app
       niets.
+  udm_iptv_sha256:
+    name: Controlesom van het pakket (SHA-256)
+    description: >-
+      Alleen nodig als je een andere versie dan 3.0.6 laat installeren. De app
+      installeert het pakket dan alleen als de controlesom klopt. Laat leeg
+      voor versie 3.0.6.

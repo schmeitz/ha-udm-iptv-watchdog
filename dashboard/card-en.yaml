@@ -1,0 +1,67 @@
+# UDM IPTV Watchdog - dashboard card (English)
+# Dashboard: Edit > Add card > Manual, and paste this.
+# Replace xxxxxxxx_udm_iptv_watchdog (2x) with the identifier of the app on your system.
+type: entities
+title: UDM IPTV Watchdog
+show_header_toggle: false
+entities:
+  - entity: binary_sensor.udm_iptv_watchdog_iptv
+    name: IPTV
+  - entity: sensor.udm_iptv_watchdog_status
+    name: Status
+    icon: mdi:shield-check-outline
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: detail
+    name: Detail
+    icon: mdi:information-outline
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: last_check
+    name: Last check
+    icon: mdi:clock-check-outline
+    format: relative
+  - entity: sensor.udm_iptv_watchdog_last_repair
+    name: Last repair
+    icon: mdi:wrench-clock
+  - type: section
+    label: Gateway
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: igmp_proxy
+    name: IGMP-proxy
+    icon: mdi:swap-horizontal
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: package_version
+    name: udm-iptv version
+    icon: mdi:package-variant-closed
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: gateway_firmware
+    name: Firmware
+    icon: mdi:router-network
+  - type: section
+    label: Commands
+  - type: buttons
+    entities:
+      - entity: sensor.udm_iptv_watchdog_status
+        name: Check now
+        icon: mdi:refresh
+        tap_action:
+          action: perform-action
+          perform_action: hassio.app_stdin
+          data:
+            app: xxxxxxxx_udm_iptv_watchdog
+            input: check
+      - entity: sensor.udm_iptv_watchdog_status
+        name: Repair
+        icon: mdi:wrench
+        tap_action:
+          action: perform-action
+          perform_action: hassio.app_stdin
+          data:
+            app: xxxxxxxx_udm_iptv_watchdog
+            input: repair
+          confirmation:
+            text: "Repair udm-iptv now? The TV drops for a moment."

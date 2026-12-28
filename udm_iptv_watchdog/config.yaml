@@ -1,5 +1,5 @@
 name: UDM IPTV Watchdog
-version: "0.1.4"
+version: "0.1.5"
 slug: udm_iptv_watchdog
 description: >-
   Watches udm-iptv on a UniFi gateway over SSH and reinstalls it after a
@@ -27,14 +27,15 @@ options:
   igmp_proxy: keep
   quickleave: keep
 schema:
-  gateway_host: str
+  gateway_host: match(^[A-Za-z0-9][A-Za-z0-9.:_-]*$)
   gateway_port: port
-  gateway_user: str
+  gateway_user: match(^[A-Za-z_][A-Za-z0-9_.-]*$)
   gateway_password: password?
   check_interval: int(60,86400)
   auto_repair: bool
   repair_cooldown: int(300,86400)
   udm_iptv_version: match(^[0-9]+\.[0-9]+\.[0-9]+$)
+  udm_iptv_sha256: match(^[a-f0-9]{64}$)?
   accept_changed_host_key: bool
   notifications: bool
   language: list(auto|en|nl)?

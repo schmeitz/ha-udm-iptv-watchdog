@@ -4,6 +4,13 @@
 
 CONF=/etc/udm-iptv.conf
 
+# Reads one value from the udm-iptv configuration. The file is read as data
+# and never executed, so nothing in it can run as root through this script.
+conf_get() {
+    sed -n "s/^[[:space:]]*$1=//p" "$CONF" 2>/dev/null | tail -n 1 \
+        | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+
 pkg=0
 version=""
 if [ "$(dpkg-query -W -f='${Status}' udm-iptv 2>/dev/null)" = "install ok installed" ]; then
@@ -12,10 +19,13 @@ if [ "$(dpkg-query -W -f='${Status}' udm-iptv 2>/dev/null)" = "install ok instal
 fi
 
 conf=0
+confsum=""
 if [ -s "$CONF" ]; then
     conf=1
-    # shellcheck disable=SC1090
-    . "$CONF" 2>/dev/null
+    confsum=$(sha256sum "$CONF" 2>/dev/null | cut -d" " -f1)
+    IPTV_WAN_VLAN=$(conf_get IPTV_WAN_VLAN)
+    IPTV_WAN_VLAN_INTERFACE=$(conf_get IPTV_WAN_VLAN_INTERFACE)
+    IPTV_WAN_INTERFACE=$(conf_get IPTV_WAN_INTERFACE)
 fi
 
 if [ "${IPTV_WAN_VLAN:-0}" -gt 0 ] 2>/dev/null; then
@@ -54,4 +64,5 @@ echo "enabled=${enabled:-unknown}"
 echo "proxy=$proxy"
 echo "addr=$addr"
 echo "firmware=$firmware"
+echo "confsum=$confsum"
 echo "probe=done"

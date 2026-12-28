@@ -13,6 +13,9 @@
 set +o errexit +o errtrace +o nounset
 set -o pipefail
 
+# Everything this app writes (key, backup, state) is private to it.
+umask 077
+
 # If the script ever ends by itself, wait before the supervisor restarts it,
 # so a bug can never turn into a login storm against the gateway.
 STOPPING=0
@@ -29,9 +32,19 @@ readonly KNOWN_HOSTS="${SSH_DIR}/known_hosts"
 readonly BACKUP_DIR="${DATA_DIR}/backup"
 readonly BACKUP="${BACKUP_DIR}/udm-iptv.conf"
 readonly LAST_REPAIR_FILE="${DATA_DIR}/last_repair"
+readonly STATE_FILE="${DATA_DIR}/repair_state"
+readonly FINGERPRINT_FILE="${SSH_DIR}/fingerprint"
 readonly REMOTE_DIR="${WATCHDOG_REMOTE_DIR:-/usr/share/udm-iptv-watchdog}"
-readonly STAGED_CONF=/tmp/udm-iptv-watchdog.conf
+readonly STAGED_CONF=/run/udm-iptv-watchdog.conf
 readonly SETTLE_SECONDS="${WATCHDOG_SETTLE_SECONDS:-30}"
+readonly SETTLE_TRIES=4
+readonly MAX_COOLDOWN=86400
+
+# Time limits (seconds) for everything that runs on the gateway, so a hanging
+# connection or download can never stall the watchdog.
+readonly T_PROBE=60
+readonly T_SETTINGS=300
+readonly T_REPAIR=900
 
 readonly ENTITY_OK=binary_sensor.udm_iptv_watchdog_iptv
 readonly ENTITY_STATUS=sensor.udm_iptv_watchdog_status
@@ -51,12 +64,34 @@ UDM_IPTV_VERSION=$(bashio::config 'udm_iptv_version')
 AUTH_MODE=""
 CONN_STATE=""
 CONN_DETAIL=""
+PROBE_OUT=""
 LAST_ATTEMPT=0
+FAILS=0
 LAST_NOTIFIED=""
+LAST_SETTINGS_NOTE=""
+FORCE_BACKUP=0
+# Set when a changed host key was accepted automatically. Until the app is
+# restarted the password is then not sent to the gateway any more.
+HOSTKEY_REPLACED=0
 STDIN_OPEN=1
 
 # Values from the last probe
-P_PKG="" P_VERSION="" P_CONF="" P_IFACE="" P_ACTIVE="" P_PROXY="" P_ADDR="" P_FIRMWARE=""
+P_PKG="" P_VERSION="" P_CONF="" P_IFACE="" P_ACTIVE="" P_PROXY="" P_ADDR="" P_FIRMWARE="" P_CONFSUM=""
+
+# SHA-256 of the official udm-iptv release packages this app knows. The
+# package is installed as root on the gateway, so it is verified first.
+known_sha256() {
+    local custom
+    custom=$(bashio::config 'udm_iptv_sha256' 2>/dev/null)
+    if [[ "${custom}" =~ ^[a-f0-9]{64}$ ]]; then
+        echo "${custom}"
+        return 0
+    fi
+    case "$1" in
+        3.0.6) echo 7703130bbae3fac46f9f7563a6ef7e4af9b6f76c389bf5ac5fb2b4de33c480e0 ;;
+        *)     echo "" ;;
+    esac
+}
 
 # ---------------------------------------------------------------------------
 # SSH
@@ -72,13 +107,15 @@ SSH_BASE=(
     -o StrictHostKeyChecking=accept-new
 )
 
+# SSH_TIMEOUT (seconds) limits the whole call; exit code 124 means it ran out.
 ssh_key() {
-    ssh "${SSH_BASE[@]}" -i "${KEY}" -o IdentitiesOnly=yes -o BatchMode=yes \
+    timeout "${SSH_TIMEOUT:-${T_PROBE}}" ssh "${SSH_BASE[@]}" -i "${KEY}" \
+        -o IdentitiesOnly=yes -o BatchMode=yes \
         "${GW_USER}@${GW_HOST}" "$@"
 }
 
 ssh_password() {
-    SSHPASS="${GW_PASSWORD}" sshpass -e ssh "${SSH_BASE[@]}" \
+    SSHPASS="${GW_PASSWORD}" timeout "${SSH_TIMEOUT:-${T_PROBE}}" sshpass -e ssh "${SSH_BASE[@]}" \
         -o PubkeyAuthentication=no \
         -o PreferredAuthentications=password,keyboard-interactive \
         -o NumberOfPasswordPrompts=1 \
@@ -92,6 +129,15 @@ rssh() {
     else
         ssh_key "$@"
     fi
+}
+
+# The host and user end up on the ssh command line; refuse anything that
+# could be read as an option or a second argument.
+valid_target() {
+    [[ "${GW_HOST}" =~ ^[A-Za-z0-9][A-Za-z0-9.:_-]*$ ]] \
+        && [[ "${GW_USER}" =~ ^[A-Za-z_][A-Za-z0-9_.-]*$ ]] \
+        && [[ "${GW_PORT}" =~ ^[0-9]+$ ]] \
+        && [[ "${UDM_IPTV_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 }
 
 ensure_key() {
@@ -114,6 +160,11 @@ print_public_key() {
 install_public_key() {
     local pub
     pub=$(cat "${KEY}.pub")
+    # The key is pasted into a remote command line, so it must look like a key.
+    if [[ ! "${pub}" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ [A-Za-z0-9_.@-]+)?$ ]]; then
+        bashio::log.warning "The public key file looks damaged; not installing it on the gateway"
+        return 1
+    fi
     if ssh_password "umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys; \
 grep -qxF '${pub}' ~/.ssh/authorized_keys || echo '${pub}' >> ~/.ssh/authorized_keys" \
             </dev/null >/dev/null 2>&1; then
@@ -121,6 +172,18 @@ grep -qxF '${pub}' ~/.ssh/authorized_keys || echo '${pub}' >> ~/.ssh/authorized_
     else
         bashio::log.warning "Could not install the public key on the gateway"
     fi
+}
+
+# Logs the fingerprint of the gateway's host key when it is new or changed,
+# so it can be compared with the one on the gateway itself.
+log_fingerprint() {
+    local fp
+    fp=$(ssh-keygen -lf "${KNOWN_HOSTS}" 2>/dev/null | awk '{print $2 " " $NF}' | sort | tr '\n' ' ')
+    [[ -z "${fp}" ]] && return 0
+    [[ -f "${FINGERPRINT_FILE}" && "$(cat "${FINGERPRINT_FILE}")" == "${fp}" ]] && return 0
+    echo "${fp}" >"${FINGERPRINT_FILE}"
+    bashio::log.info "Host key of the gateway: ${fp}"
+    bashio::log.info "Compare it on the gateway with: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
 }
 
 forget_host_key() {
@@ -131,23 +194,42 @@ forget_host_key() {
     ssh-keygen -q -R "${target}" -f "${KNOWN_HOSTS}" >/dev/null 2>&1 || true
 }
 
-# Sets AUTH_MODE on success; CONN_STATE and CONN_DETAIL on failure.
+# Logs in and runs the health probe in the same connection, so a normal check
+# costs one SSH connection. Sets AUTH_MODE and PROBE_OUT on success;
+# CONN_STATE and CONN_DETAIL on failure.
 connect() {
-    local retried="${1:-0}" err
+    local retried="${1:-0}" err errfile rc
 
     AUTH_MODE=""
     CONN_STATE=""
     CONN_DETAIL=""
+    PROBE_OUT=""
 
-    if err=$(ssh_key true </dev/null 2>&1); then
+    errfile=$(mktemp)
+    PROBE_OUT=$(SSH_TIMEOUT="${T_PROBE}" ssh_key 'sh -s' <"${REMOTE_DIR}/check.sh" 2>"${errfile}")
+    rc=$?
+    err=$(cat "${errfile}")
+    rm -f "${errfile}"
+
+    # 255 = ssh itself failed, 124 = time limit. Anything else means we got in.
+    if ((rc != 255 && rc != 124)); then
         AUTH_MODE=key
+        log_fingerprint
         return 0
+    fi
+    PROBE_OUT=""
+
+    if ((rc == 124)); then
+        CONN_STATE=unreachable
+        CONN_DETAIL=$(L "The gateway did not answer in time" "De gateway antwoordde niet op tijd")
+        return 1
     fi
 
     if grep -qiE 'host key verification failed|identification has changed' <<<"${err}"; then
         if bashio::config.true 'accept_changed_host_key' && [[ "${retried}" == "0" ]]; then
             bashio::log.warning "Host key of the gateway changed; accepting the new key as configured"
             forget_host_key
+            HOSTKEY_REPLACED=1
             connect 1
             return $?
         fi
@@ -157,7 +239,11 @@ connect() {
     fi
 
     if grep -qi 'permission denied' <<<"${err}"; then
-        if [[ -n "${GW_PASSWORD}" ]]; then
+        if [[ -n "${GW_PASSWORD}" && "${HOSTKEY_REPLACED}" == "1" ]]; then
+            # A new host key plus a refused key is exactly what an impostor
+            # looks like, so the password stays here.
+            CONN_DETAIL=$(L "The host key changed and the SSH key was refused; the password is not sent to a gateway with a new host key. Check the gateway, then restart the app" "De hostsleutel is gewijzigd en de SSH-sleutel is geweigerd; het wachtwoord wordt niet naar een gateway met een nieuwe hostsleutel gestuurd. Controleer de gateway en herstart daarna de app")
+        elif [[ -n "${GW_PASSWORD}" ]]; then
             if err=$(ssh_password true </dev/null 2>&1); then
                 AUTH_MODE=password
                 bashio::log.warning "Key login was refused; logged in with the password instead"
@@ -280,12 +366,13 @@ probe_value() {
     grep -m1 "^$1=" <<<"$2" | cut -d= -f2-
 }
 
-# Runs the read-only probe on the gateway and echoes the resulting status.
-probe() {
-    local out
-    if ! out=$(rssh 'sh -s' <"${REMOTE_DIR}/check.sh" 2>/dev/null) \
-            || [[ "$(probe_value probe "${out}")" != "done" ]]; then
-        echo probe_failed
+# Turns the output of check.sh into the P_* values and STATUS.
+STATUS=""
+parse_probe() {
+    local out="$1"
+
+    if [[ "$(probe_value probe "${out}")" != "done" ]]; then
+        STATUS=probe_failed
         return 0
     fi
 
@@ -297,31 +384,31 @@ probe() {
     P_PROXY=$(probe_value proxy "${out}")
     P_ADDR=$(probe_value addr "${out}")
     P_FIRMWARE=$(probe_value firmware "${out}")
+    P_CONFSUM=$(probe_value confsum "${out}")
 
     if [[ "${P_PKG}" != "1" ]]; then
-        echo package_missing
+        STATUS=package_missing
     elif [[ "${P_CONF}" != "1" ]]; then
-        echo config_missing
+        STATUS=config_missing
     elif [[ "${P_ACTIVE}" != "active" ]]; then
-        echo service_down
+        STATUS=service_down
     elif [[ -z "${P_PROXY}" ]]; then
-        echo proxy_down
+        STATUS=proxy_down
     elif [[ -z "${P_ADDR}" ]]; then
-        echo no_address
+        STATUS=no_address
     else
-        echo ok
+        STATUS=ok
     fi
 }
 
-# probe() runs in a subshell when captured, so the P_* values would be lost.
-# This wrapper keeps them by writing the status to a variable instead.
-STATUS=""
+# Uses the probe result that connect() already fetched, or runs a new probe.
 run_probe() {
-    local tmp
-    tmp=$(mktemp)
-    probe >"${tmp}"
-    STATUS=$(cat "${tmp}")
-    rm -f "${tmp}"
+    local out="${PROBE_OUT}"
+    PROBE_OUT=""
+    if [[ -z "${out}" ]]; then
+        out=$(SSH_TIMEOUT="${T_PROBE}" rssh 'sh -s' <"${REMOTE_DIR}/check.sh" 2>/dev/null)
+    fi
+    parse_probe "${out}"
 }
 
 describe() {
@@ -337,16 +424,26 @@ describe() {
     esac
 }
 
+# Keeps a copy of the working configuration. The probe reports a checksum of
+# the file on the gateway, so the file is only fetched when it changed.
 backup_config() {
-    local tmp
+    local tmp sum
+    if [[ "${FORCE_BACKUP}" != "1" && -n "${P_CONFSUM}" && -s "${BACKUP}" ]]; then
+        sum=$(sha256sum "${BACKUP}" | cut -d' ' -f1)
+        [[ "${sum}" == "${P_CONFSUM}" ]] && return 0
+    fi
     tmp=$(mktemp)
-    if rssh 'cat /etc/udm-iptv.conf' </dev/null >"${tmp}" 2>/dev/null && [[ -s "${tmp}" ]]; then
+    if SSH_TIMEOUT="${T_PROBE}" rssh 'cat /etc/udm-iptv.conf' </dev/null >"${tmp}" 2>/dev/null && [[ -s "${tmp}" ]]; then
         if ! cmp -s "${tmp}" "${BACKUP}" 2>/dev/null; then
             [[ -f "${BACKUP}" ]] && cp "${BACKUP}" "${BACKUP}.previous"
             cp "${tmp}" "${BACKUP}"
             chmod 600 "${BACKUP}"
             bashio::log.info "Configuration of udm-iptv backed up"
+        elif [[ "${FORCE_BACKUP}" == "1" ]]; then
+            bashio::log.info "Configuration backup is already up to date"
         fi
+    elif [[ "${FORCE_BACKUP}" == "1" ]]; then
+        bashio::log.warning "Could not read the configuration from the gateway"
     fi
     rm -f "${tmp}"
 }
@@ -354,39 +451,77 @@ backup_config() {
 # Applies the proxy preferences from the app options on the gateway.
 # Returns 0 when something was changed there, 1 otherwise.
 apply_settings() {
-    local proxy quickleave out line
+    local proxy quickleave out note changed=1
     proxy=$(bashio::config 'igmp_proxy' 2>/dev/null)
     quickleave=$(bashio::config 'quickleave' 2>/dev/null)
     case "${proxy}" in improxy | igmpproxy) ;; *) proxy=keep ;; esac
     case "${quickleave}" in on | off) ;; *) quickleave=keep ;; esac
     [[ "${proxy}" == "keep" && "${quickleave}" == "keep" ]] && return 1
 
-    out=$(rssh "sh -s -- ${proxy} ${quickleave}" <"${REMOTE_DIR}/settings.sh" 2>&1)
-    while IFS= read -r line; do
-        case "${line}" in
-            "settings="* | "" | "(Reading database"*) ;;
-            *) bashio::log.info "${line}" ;;
-        esac
-    done <<<"${out}"
-    grep -q '^settings=changed' <<<"${out}"
+    out=$(SSH_TIMEOUT="${T_SETTINGS}" rssh "sh -s -- ${proxy} ${quickleave}" <"${REMOTE_DIR}/settings.sh" 2>&1)
+    grep -q '^settings=changed' <<<"${out}" && changed=0
+
+    # Log what the gateway reported, but a repeated remark only once.
+    note=$(grep -vE '^settings=|^$|^\(Reading database' <<<"${out}")
+    if [[ -n "${note}" ]] && { ((changed == 0)) || [[ "${note}" != "${LAST_SETTINGS_NOTE}" ]]; }; then
+        while IFS= read -r line; do
+            bashio::log.info "${line}"
+        done <<<"${note}"
+    fi
+    LAST_SETTINGS_NOTE="${note}"
+    return "${changed}"
+}
+
+# Repair attempts are remembered across restarts of the app, and every failed
+# attempt doubles the waiting time, so a problem this app cannot fix never
+# turns into restarting the TV service over and over.
+load_state() {
+    local a f
+    LAST_ATTEMPT=0
+    FAILS=0
+    if [[ -f "${STATE_FILE}" ]]; then
+        read -r a f <"${STATE_FILE}"
+        [[ "${a}" =~ ^[0-9]+$ ]] && LAST_ATTEMPT="${a}"
+        [[ "${f}" =~ ^[0-9]+$ ]] && FAILS="${f}"
+    fi
+}
+
+save_state() {
+    echo "${LAST_ATTEMPT} ${FAILS}" >"${STATE_FILE}"
+}
+
+current_cooldown() {
+    local shift="${FAILS}" wait
+    ((shift > 10)) && shift=10
+    wait=$((REPAIR_COOLDOWN << shift))
+    ((wait > MAX_COOLDOWN)) && wait="${MAX_COOLDOWN}"
+    echo "${wait}"
 }
 
 # $1 = restart | restore | reinstall
 repair() {
-    local mode="$1"
+    local mode="$1" sha=none
 
     if [[ "${mode}" != "restart" ]]; then
         if [[ ! -s "${BACKUP}" ]]; then
             return 3
         fi
-        if ! rssh "umask 077; cat > ${STAGED_CONF}" <"${BACKUP}"; then
+        if ! SSH_TIMEOUT="${T_PROBE}" rssh "umask 077; rm -f ${STAGED_CONF}; cat > ${STAGED_CONF}" <"${BACKUP}"; then
             bashio::log.error "Could not upload the configuration backup"
             return 4
         fi
     fi
 
+    if [[ "${mode}" == "reinstall" ]]; then
+        sha=$(known_sha256 "${UDM_IPTV_VERSION}")
+        if [[ -z "${sha}" ]]; then
+            sha=none
+            bashio::log.warning "No checksum is known for udm-iptv ${UDM_IPTV_VERSION}; the package is installed without verification (set udm_iptv_sha256 to verify it)"
+        fi
+    fi
+
     bashio::log.warning "Repairing udm-iptv on the gateway (${mode})"
-    rssh "sh -s -- ${mode} ${UDM_IPTV_VERSION}" <"${REMOTE_DIR}/repair.sh" 2>&1 \
+    SSH_TIMEOUT="${T_REPAIR}" rssh "sh -s -- ${mode} ${UDM_IPTV_VERSION} ${sha}" <"${REMOTE_DIR}/repair.sh" 2>&1 \
         | while IFS= read -r line; do
             case "${line}" in
                 # udm-iptv 3.0.6 prints these when apt preconfigures it before
@@ -402,9 +537,9 @@ repair() {
 
 # $1 = "" (scheduled) | repair | reinstall
 cycle() {
-    local command="${1:-}" mode detail logdetail before now rc
+    local command="${1:-}" mode detail logdetail before now rc wait tries connected
 
-    P_PKG="" P_VERSION="" P_CONF="" P_IFACE="" P_ACTIVE="" P_PROXY="" P_ADDR="" P_FIRMWARE=""
+    P_PKG="" P_VERSION="" P_CONF="" P_IFACE="" P_ACTIVE="" P_PROXY="" P_ADDR="" P_FIRMWARE="" P_CONFSUM=""
 
     if ! connect; then
         bashio::log.warning "${CONN_STATE}: ${CONN_DETAIL}"
@@ -431,6 +566,10 @@ cycle() {
         backup_config
         publish ok "${detail}"
         LAST_NOTIFIED=""
+        if ((FAILS != 0)); then
+            FAILS=0
+            save_state
+        fi
         return 0
     fi
 
@@ -450,7 +589,8 @@ cycle() {
             return 0
         fi
         now=$(date +%s)
-        if ((now - LAST_ATTEMPT < REPAIR_COOLDOWN)); then
+        wait=$(current_cooldown)
+        if ((now >= LAST_ATTEMPT && now - LAST_ATTEMPT < wait)); then
             publish "${STATUS}" "${detail} $(L '(waiting before the next repair attempt)' '(wacht tot de volgende herstelpoging)')"
             return 0
         fi
@@ -464,11 +604,14 @@ cycle() {
     [[ "${command}" == "reinstall" ]] && mode=reinstall
 
     before="${STATUS}"
-    LAST_ATTEMPT=$(date +%s)
     rc=0
-    if [[ "${mode}" != "restart" && ! -s "${BACKUP}" ]]; then
+    # Without a backup the app has never seen udm-iptv working here. It then
+    # does not touch the gateway by itself; only an explicit command does.
+    if [[ ! -s "${BACKUP}" && ( "${mode}" != "restart" || -z "${command}" ) ]]; then
         rc=3
     else
+        LAST_ATTEMPT=$(date +%s)
+        save_state
         publish repairing "${detail}; $(L 'repair in progress' 'herstel is bezig') (${mode})"
         repair "${mode}"
         rc=$?
@@ -482,14 +625,30 @@ cycle() {
         return 0
     fi
 
-    sleep "${SETTLE_SECONDS}"
-    if ! connect; then
+    # The service needs a moment (DHCP on the IPTV interface) before it is
+    # healthy again, so look a few times before calling the repair failed.
+    tries=0
+    connected=0
+    while true; do
+        sleep "${SETTLE_SECONDS}"
+        if connect; then
+            connected=1
+            run_probe
+            [[ "${STATUS}" == "ok" ]] && break
+        fi
+        ((++tries >= SETTLE_TRIES)) && break
+    done
+
+    if ((connected == 0)); then
+        FAILS=$((FAILS + 1))
+        save_state
         publish repair_failed "$(L 'Lost the connection to the gateway after the repair' 'De verbinding met de gateway viel weg na het herstel')"
         return 0
     fi
-    run_probe
 
     if [[ "${STATUS}" == "ok" ]]; then
+        FAILS=0
+        save_state
         now_iso >"${LAST_REPAIR_FILE}"
         bashio::log.info "Repair succeeded (${mode}); udm-iptv is running again"
         publish ok "$(L 'Repaired' 'Hersteld') (${mode}); $(L 'cause' 'oorzaak'): $(describe "${before}")"
@@ -498,8 +657,11 @@ cycle() {
             "$(L 'udm-iptv was repaired on the gateway' 'udm-iptv is hersteld op de gateway') (${mode}). $(L 'Cause' 'Oorzaak'): $(describe "${before}")."
         backup_config
     else
-        logdetail="Repair (${mode}, exit ${rc}) did not help: $(UI_LANG=en describe "${STATUS}")"
-        detail="$(L 'Repair' 'Herstel') (${mode}, exit ${rc}) $(L 'did not help' 'hielp niet'): $(describe "${STATUS}")"
+        FAILS=$((FAILS + 1))
+        save_state
+        wait=$(current_cooldown)
+        logdetail="Repair (${mode}, exit ${rc}) did not help: $(UI_LANG=en describe "${STATUS}"). Next automatic attempt in $((wait / 60)) minutes at the earliest"
+        detail="$(L 'Repair' 'Herstel') (${mode}, exit ${rc}) $(L 'did not help' 'hielp niet'): $(describe "${STATUS}"). $(L 'Next automatic attempt in' 'Volgende automatische poging over') $((wait / 60)) $(L 'minutes at the earliest' 'minuten op zijn vroegst')"
         bashio::log.error "${logdetail}"
         publish repair_failed "${detail}"
         notify repair_failed "$(L 'IPTV repair failed' 'IPTV-herstel mislukt')" "${detail}. $(L 'See the app log.' 'Zie het logboek van de app.')"
@@ -526,9 +688,16 @@ handle_command() {
             ;;
         "") ;;
         *)
-            bashio::log.warning "Unknown command: ${cmd} (use check, repair, reinstall or backup)"
+            # Never echo the input itself: it comes from outside the app.
+            bashio::log.warning "Unknown command (use check, repair, reinstall or backup)"
             ;;
     esac
+}
+
+# Sleeps in the background so a stop signal is handled right away.
+nap() {
+    sleep "$1" &
+    wait $!
 }
 
 # Sleeps for the check interval, but returns early when a command arrives.
@@ -536,7 +705,7 @@ wait_for_next() {
     local line rc
     NEXT_COMMAND=""
     if [[ "${STDIN_OPEN}" != "1" ]]; then
-        sleep "${CHECK_INTERVAL}"
+        nap "${CHECK_INTERVAL}"
         return 0
     fi
     IFS= read -r -t "${CHECK_INTERVAL}" line
@@ -546,12 +715,17 @@ wait_for_next() {
     elif ((rc <= 128)); then
         # End of input: no command channel, fall back to plain sleeping.
         STDIN_OPEN=0
-        sleep "${CHECK_INTERVAL}"
+        nap "${CHECK_INTERVAL}"
     fi
 }
 
 main() {
+    if ! valid_target; then
+        bashio::log.fatal "The gateway address, port or user contains characters that are not allowed; check the configuration"
+        exit 1
+    fi
     ensure_key
+    load_state
     detect_language
     bashio::log.info "Watching udm-iptv on ${GW_USER}@${GW_HOST}:${GW_PORT} every ${CHECK_INTERVAL}s"
     print_public_key
@@ -560,8 +734,9 @@ main() {
         case "${NEXT_COMMAND}" in
             repair | reinstall) cycle "${NEXT_COMMAND}" ;;
             backup)
-                if connect; then backup_config; fi
+                FORCE_BACKUP=1
                 cycle
+                FORCE_BACKUP=0
                 ;;
             *) cycle ;;
         esac

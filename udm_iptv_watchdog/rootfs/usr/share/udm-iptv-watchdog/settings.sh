@@ -14,6 +14,13 @@ PROXY="${1:-keep}"
 QUICKLEAVE="${2:-keep}"
 CONF="${UDM_IPTV_CONF:-/etc/udm-iptv.conf}"
 
+# Reads one value from the udm-iptv configuration. The file is read as data
+# and never executed, so nothing in it can run as root through this script.
+conf_get() {
+    sed -n "s/^[[:space:]]*$1=//p" "$CONF" 2>/dev/null | tail -n 1 \
+        | sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+
 log() {
     echo "[gateway] $*"
 }
@@ -35,8 +42,9 @@ if [ ! -f "$CONF" ]; then
     exit 0
 fi
 
-cur_proxy=$(. "$CONF" 2>/dev/null; echo "${IPTV_IGMPPROXY_PROGRAM:-improxy}")
-cur_quickleave=$(. "$CONF" 2>/dev/null; echo "${IPTV_IGMPPROXY_DISABLE_QUICKLEAVE:-}")
+cur_proxy=$(conf_get IPTV_IGMPPROXY_PROGRAM)
+cur_proxy="${cur_proxy:-improxy}"
+cur_quickleave=$(conf_get IPTV_IGMPPROXY_DISABLE_QUICKLEAVE)
 changed=0
 
 case "$PROXY" in

@@ -1,0 +1,67 @@
+# UDM IPTV Watchdog - dashboardkaart (Nederlands)
+# Dashboard: Bewerken > Kaart toevoegen > Handmatig, en plak dit.
+# Vervang xxxxxxxx_udm_iptv_watchdog (2x) door de aanduiding van de app op jouw systeem.
+type: entities
+title: UDM IPTV Watchdog
+show_header_toggle: false
+entities:
+  - entity: binary_sensor.udm_iptv_watchdog_iptv
+    name: IPTV
+  - entity: sensor.udm_iptv_watchdog_status
+    name: Status
+    icon: mdi:shield-check-outline
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: detail
+    name: Toelichting
+    icon: mdi:information-outline
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: last_check
+    name: Laatste controle
+    icon: mdi:clock-check-outline
+    format: relative
+  - entity: sensor.udm_iptv_watchdog_last_repair
+    name: Laatste herstel
+    icon: mdi:wrench-clock
+  - type: section
+    label: Gateway
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: igmp_proxy
+    name: IGMP-proxy
+    icon: mdi:swap-horizontal
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: package_version
+    name: Versie udm-iptv
+    icon: mdi:package-variant-closed
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: gateway_firmware
+    name: Firmware
+    icon: mdi:router-network
+  - type: section
+    label: Opdrachten
+  - type: buttons
+    entities:
+      - entity: sensor.udm_iptv_watchdog_status
+        name: Nu controleren
+        icon: mdi:refresh
+        tap_action:
+          action: perform-action
+          perform_action: hassio.app_stdin
+          data:
+            app: xxxxxxxx_udm_iptv_watchdog
+            input: check
+      - entity: sensor.udm_iptv_watchdog_status
+        name: Herstellen
+        icon: mdi:wrench
+        tap_action:
+          action: perform-action
+          perform_action: hassio.app_stdin
+          data:
+            app: xxxxxxxx_udm_iptv_watchdog
+            input: repair
+          confirmation:
+            text: "udm-iptv nu herstellen? De tv valt even weg."

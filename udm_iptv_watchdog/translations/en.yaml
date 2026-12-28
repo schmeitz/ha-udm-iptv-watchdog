@@ -55,3 +55,9 @@ configuration:
       On: a channel is left right away when you zap, which makes zapping
       smoother. Turn it off when you have several IPTV decoders and the picture
       freezes when someone else zaps. With keep the app changes nothing.
+  udm_iptv_sha256:
+    name: Package checksum (SHA-256)
+    description: >-
+      Only needed when you have a version other than 3.0.6 installed. The app
+      then installs the package only when the checksum matches. Leave empty
+      for version 3.0.6.

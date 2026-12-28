@@ -38,6 +38,17 @@ probleem oplost:
 | Dienst of proxy gestopt   | De dienst herstarten                                            |
 | Geen adres op de IPTV-interface | De dienst herstarten                                      |
 
+De app is daarbij voorzichtig:
+
+- Hij herstelt pas automatisch nadat hij udm-iptv één keer werkend heeft
+  gezien en er dus een back-up van de configuratie is.
+- Mislukt een herstel, dan verdubbelt de wachttijd tot de volgende poging,
+  tot hooguit een dag. Zodra alles weer werkt, begint de telling opnieuw.
+- Na een herstel kijkt hij tot vier keer of het gelukt is voordat hij het
+  als mislukt meldt.
+- Een gewone controle kost één SSH-verbinding; de configuratie wordt alleen
+  opgehaald als die is gewijzigd.
+
 ### Vereisten
 
 - Home Assistant OS of Home Assistant Supervised (apps bestaan niet op een
@@ -86,8 +97,9 @@ een firmware-update niet terugzetten.
 | `gateway_password` | leeg | Optionele reserve als de sleutel wordt geweigerd, zie hieronder |
 | `check_interval` | `300` | Seconden tussen twee controles (60 tot 86400) |
 | `auto_repair` | `true` | Automatisch herstellen; bij `false` meldt de app alleen |
-| `repair_cooldown` | `900` | Minimaal aantal seconden tussen automatische herstelpogingen |
+| `repair_cooldown` | `900` | Minimaal aantal seconden tussen automatische herstelpogingen. Na elke mislukte poging verdubbelt de wachttijd, tot hooguit een dag |
 | `udm_iptv_version` | `3.0.6` | udm-iptv-release die wordt geïnstalleerd als het pakket ontbreekt |
+| `udm_iptv_sha256` | leeg | SHA-256-controlesom van het pakket. Alleen nodig voor een andere versie dan 3.0.6; die van 3.0.6 kent de app zelf |
 | `accept_changed_host_key` | `false` | Blijven werken als de SSH-hostsleutel van de gateway is veranderd |
 | `notifications` | `true` | Blijvende melding na een herstel of een fout |
 | `language` | `auto` | Taal van meldingen en statusteksten: `auto` volgt de taal van Home Assistant, of kies `nl` of `en`. Het logboek blijft Engels |
@@ -169,7 +181,7 @@ Statuscodes:
 | `no_address` | De IPTV-interface heeft geen IPv4-adres |
 | `repairing` | Er loopt een herstel |
 | `repair_failed` | Er is hersteld, maar het probleem bestaat nog |
-| `no_backup` | Herinstallatie is nodig, maar er is nog geen configuratieback-up |
+| `no_backup` | De app heeft udm-iptv nog nooit werkend gezien en heeft dus geen configuratieback-up; hij herstelt dan niet automatisch |
 | `unreachable` | De gateway reageert niet op SSH (ook tijdens een herstart of update) |
 | `auth_failed` | De sleutel, en het wachtwoord als dat is ingevuld, zijn geweigerd |
 | `host_key_changed` | De SSH-hostsleutel van de gateway is veranderd |
@@ -179,6 +191,88 @@ De entiteiten worden via de API van Home Assistant gezet. Ze hebben geen unieke
 ID, dus je kunt ze in de interface niet hernoemen of aan een ruimte koppelen,
 en na een herstart van Home Assistant verschijnen ze weer bij de eerstvolgende
 controle.
+
+#### Dashboardkaart
+
+Een kant-en-klare kaart met alleen standaardonderdelen van Home Assistant; je
+hoeft er niets extra voor te installeren. Open je dashboard, kies **Bewerken**
+→ **Kaart toevoegen** → **Handmatig** en plak dit:
+
+```yaml
+type: entities
+title: UDM IPTV Watchdog
+show_header_toggle: false
+entities:
+  - entity: binary_sensor.udm_iptv_watchdog_iptv
+    name: IPTV
+  - entity: sensor.udm_iptv_watchdog_status
+    name: Status
+    icon: mdi:shield-check-outline
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: detail
+    name: Toelichting
+    icon: mdi:information-outline
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: last_check
+    name: Laatste controle
+    icon: mdi:clock-check-outline
+    format: relative
+  - entity: sensor.udm_iptv_watchdog_last_repair
+    name: Laatste herstel
+    icon: mdi:wrench-clock
+  - type: section
+    label: Gateway
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: igmp_proxy
+    name: IGMP-proxy
+    icon: mdi:swap-horizontal
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: package_version
+    name: Versie udm-iptv
+    icon: mdi:package-variant-closed
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: gateway_firmware
+    name: Firmware
+    icon: mdi:router-network
+  - type: section
+    label: Opdrachten
+  - type: buttons
+    entities:
+      - entity: sensor.udm_iptv_watchdog_status
+        name: Nu controleren
+        icon: mdi:refresh
+        tap_action:
+          action: perform-action
+          perform_action: hassio.app_stdin
+          data:
+            app: xxxxxxxx_udm_iptv_watchdog
+            input: check
+      - entity: sensor.udm_iptv_watchdog_status
+        name: Herstellen
+        icon: mdi:wrench
+        tap_action:
+          action: perform-action
+          perform_action: hassio.app_stdin
+          data:
+            app: xxxxxxxx_udm_iptv_watchdog
+            input: repair
+          confirmation:
+            text: "udm-iptv nu herstellen? De tv valt even weg."
+```
+
+De kaart staat ook als los bestand in de repository:
+[card-nl.yaml](https://github.com/schmeitz/ha-udm-iptv-watchdog/blob/main/dashboard/card-nl.yaml)
+(Engels: [card-en.yaml](https://github.com/schmeitz/ha-udm-iptv-watchdog/blob/main/dashboard/card-en.yaml)).
+
+Vervang op twee plaatsen `xxxxxxxx_udm_iptv_watchdog` door de aanduiding van de
+app op jouw systeem (zie [Opdrachten](#opdrachten)). De knop **Herstellen**
+vraagt eerst om bevestiging. Wil je geen knoppen, haal dan alles vanaf
+`- type: section` met het label Opdrachten weg.
 
 #### Voorbeeld: melding op je telefoon
 
@@ -217,7 +311,7 @@ Assistant.
 | `check` | Nu controleren in plaats van wachten op het volgende interval |
 | `repair` | Nu herstellen, zonder de pauze tussen pogingen; herstart de dienst als er niets mis is |
 | `reinstall` | Het pakket opnieuw installeren en de bewaarde configuratie terugzetten, ook als er niets mis is |
-| `backup` | De configuratieback-up nu verversen |
+| `backup` | De configuratieback-up nu verversen (alleen als udm-iptv werkt) |
 
 ### Veiligheid
 
@@ -235,9 +329,32 @@ Lees dit voordat je de app installeert.
 - De configuratieback-up (`/data/backup/udm-iptv.conf`) bevat interfacenamen en
   adresbereiken, geen wachtwoorden.
 - Bij een herinstallatie downloadt de gateway het pakket udm-iptv via HTTPS van
-  de officiële GitHub-releases van dat project en installeert het als root,
-  precies zoals het officiële installatiescript doet. De app controleert geen
-  controlesom.
+  de officiële GitHub-releases van dat project en installeert het als root.
+  De app controleert eerst de SHA-256-controlesom: klopt die niet, dan wordt
+  het pakket niet geïnstalleerd. Voor versie 3.0.6 is de controlesom
+  ingebouwd; voor een andere versie vul je `udm_iptv_sha256` in, anders
+  wordt het pakket zonder controle geïnstalleerd en staat dat in het logboek.
+- De app herstelt pas automatisch nadat hij udm-iptv één keer werkend heeft
+  gezien. Zonder die back-up blijft hij van de gateway af tot je zelf een
+  opdracht geeft.
+- Mislukt een herstel, dan verdubbelt de wachttijd tot de volgende poging
+  (tot hooguit een dag). Een probleem dat de app niet kan oplossen leidt zo
+  niet tot het telkens herstarten van je tv-dienst.
+- Alles wat op de gateway wordt uitgevoerd heeft een tijdslimiet, zodat een
+  hangende verbinding of download de bewaking niet stillegt.
+- Accepteert de app een gewijzigde hostsleutel en wordt daarna zijn SSH-sleutel
+  geweigerd, dan stuurt hij het wachtwoord niet mee. Dat is precies het beeld
+  van een nagemaakte gateway. Controleer de gateway en herstart de app.
+- De vingerafdruk van de hostsleutel van de gateway staat in het logboek zodra
+  die nieuw of gewijzigd is. Vergelijk hem één keer met de gateway zelf:
+  `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+- **Aanbevolen:** beperk de sleutel van de app op de gateway tot je Home
+  Assistant-server. Zet in `/root/.ssh/authorized_keys` vóór de regel van de
+  app: `from="<IP van Home Assistant>",restrict ` (met een spatie erna). De
+  sleutel werkt dan alleen vanaf dat adres en kan geen tunnels opzetten.
+- Laat het SSH-wachtwoord leeg als je het niet nodig hebt, en laat
+  "Automatisch bijwerken" van de app uit: een update krijgt root-toegang tot
+  je gateway, dus bekijk eerst wat er verandert.
 - De app gebruikt de API van Home Assistant alleen om zijn drie entiteiten te
   zetten en meldingen te maken.
 
@@ -259,6 +376,8 @@ volgende controle.
 **`repair_failed`** Open het logboek van de app; de uitvoer van het herstel op
 de gateway staat daarin, met `[gateway]` ervoor. Op de gateway zelf laten
 `udm-iptv diagnose` en `journalctl -u udm-iptv` meer zien.
+De app probeert het later vanzelf opnieuw, met een steeds langere wachttijd.
+Met de opdracht `repair` probeer je het meteen.
 
 **De tv werkt niet terwijl de status `ok` is** De app controleert de gateway,
 niet het beeld op je tv. Problemen in het netwerk van de aanbieder, in de
@@ -327,6 +446,16 @@ storage. When something is wrong it repairs the smallest thing that fixes it:
 | Service or proxy stopped | Restart the service                                              |
 | No address on the IPTV interface | Restart the service                                      |
 
+The app is careful while doing so:
+
+- It only repairs automatically after it has seen udm-iptv working once, so
+  a backup of the configuration exists.
+- When a repair fails, the wait until the next attempt doubles, up to one
+  day. As soon as everything works again, the count starts over.
+- After a repair it looks up to four times before reporting a failure.
+- A normal check costs one SSH connection; the configuration is only fetched
+  when it changed.
+
 ### Requirements
 
 - Home Assistant OS or Home Assistant Supervised (apps are not available on
@@ -374,8 +503,9 @@ a firmware update.
 | `gateway_password` | empty | Optional fallback when the key is refused, see below |
 | `check_interval` | `300` | Seconds between checks (60 to 86400) |
 | `auto_repair` | `true` | Repair automatically; when `false` the app only reports |
-| `repair_cooldown` | `900` | Minimum seconds between automatic repair attempts |
+| `repair_cooldown` | `900` | Minimum seconds between automatic repair attempts. Every failed attempt doubles the wait, up to one day |
 | `udm_iptv_version` | `3.0.6` | udm-iptv release that is installed when the package is missing |
+| `udm_iptv_sha256` | empty | SHA-256 checksum of the package. Only needed for a version other than 3.0.6; the app knows the one for 3.0.6 |
 | `accept_changed_host_key` | `false` | Keep working when the SSH host key of the gateway changed |
 | `notifications` | `true` | Persistent notification after a repair or failure |
 | `language` | `auto` | Language of notifications and status texts: `auto` follows the language of Home Assistant, or choose `nl` or `en`. The log stays English |
@@ -455,7 +585,7 @@ Status codes:
 | `no_address` | The IPTV interface has no IPv4 address |
 | `repairing` | A repair is in progress |
 | `repair_failed` | A repair was done but the problem remains |
-| `no_backup` | A reinstall is needed but no configuration backup exists yet |
+| `no_backup` | The app has never seen udm-iptv working, so it has no configuration backup; it does not repair automatically then |
 | `unreachable` | The gateway does not answer on SSH (also during a reboot or update) |
 | `auth_failed` | Key, and password if set, were refused |
 | `host_key_changed` | The SSH host key of the gateway changed |
@@ -464,6 +594,88 @@ Status codes:
 The entities are set through the Home Assistant API. They have no unique ID, so
 they cannot be renamed or assigned to an area in the UI, and after a restart of
 Home Assistant they reappear at the next check.
+
+#### Dashboard card
+
+A ready-made card that only uses standard Home Assistant parts; nothing extra
+to install. Open your dashboard, choose **Edit** → **Add card** → **Manual**
+and paste this:
+
+```yaml
+type: entities
+title: UDM IPTV Watchdog
+show_header_toggle: false
+entities:
+  - entity: binary_sensor.udm_iptv_watchdog_iptv
+    name: IPTV
+  - entity: sensor.udm_iptv_watchdog_status
+    name: Status
+    icon: mdi:shield-check-outline
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: detail
+    name: Detail
+    icon: mdi:information-outline
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: last_check
+    name: Last check
+    icon: mdi:clock-check-outline
+    format: relative
+  - entity: sensor.udm_iptv_watchdog_last_repair
+    name: Last repair
+    icon: mdi:wrench-clock
+  - type: section
+    label: Gateway
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: igmp_proxy
+    name: IGMP-proxy
+    icon: mdi:swap-horizontal
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: package_version
+    name: udm-iptv version
+    icon: mdi:package-variant-closed
+  - type: attribute
+    entity: sensor.udm_iptv_watchdog_status
+    attribute: gateway_firmware
+    name: Firmware
+    icon: mdi:router-network
+  - type: section
+    label: Commands
+  - type: buttons
+    entities:
+      - entity: sensor.udm_iptv_watchdog_status
+        name: Check now
+        icon: mdi:refresh
+        tap_action:
+          action: perform-action
+          perform_action: hassio.app_stdin
+          data:
+            app: xxxxxxxx_udm_iptv_watchdog
+            input: check
+      - entity: sensor.udm_iptv_watchdog_status
+        name: Repair
+        icon: mdi:wrench
+        tap_action:
+          action: perform-action
+          perform_action: hassio.app_stdin
+          data:
+            app: xxxxxxxx_udm_iptv_watchdog
+            input: repair
+          confirmation:
+            text: "Repair udm-iptv now? The TV drops for a moment."
+```
+
+The card is also available as a file in the repository:
+[card-en.yaml](https://github.com/schmeitz/ha-udm-iptv-watchdog/blob/main/dashboard/card-en.yaml)
+(Dutch: [card-nl.yaml](https://github.com/schmeitz/ha-udm-iptv-watchdog/blob/main/dashboard/card-nl.yaml)).
+
+Replace `xxxxxxxx_udm_iptv_watchdog` in two places with the identifier of the
+app on your system (see [Commands](#commands)). The **Repair** button asks for
+confirmation first. If you do not want buttons, remove everything from
+`- type: section` with the label Commands.
 
 #### Example: notification on your phone
 
@@ -500,7 +712,7 @@ system; it is the last part of the address of the app page in Home Assistant.
 | `check` | Check now instead of waiting for the next interval |
 | `repair` | Repair now, ignoring the pause between attempts; restarts the service when nothing is wrong |
 | `reinstall` | Reinstall the package and restore the saved configuration, even when nothing is wrong |
-| `backup` | Refresh the configuration backup now |
+| `backup` | Refresh the configuration backup now (only while udm-iptv is working) |
 
 ### Security
 
@@ -517,8 +729,32 @@ Read this before you install the app.
 - The configuration backup (`/data/backup/udm-iptv.conf`) contains interface
   names and address ranges, no passwords.
 - During a reinstall the gateway downloads the udm-iptv package from the
-  official GitHub releases of that project over HTTPS and installs it as root,
-  exactly as the official installer does. The app does not verify a checksum.
+  official GitHub releases of that project over HTTPS and installs it as root.
+  The app verifies the SHA-256 checksum first: when it does not match, the
+  package is not installed. The checksum for version 3.0.6 is built in; for
+  another version fill in `udm_iptv_sha256`, otherwise the package is
+  installed without verification and the log says so.
+- The app only repairs automatically after it has seen udm-iptv working
+  once. Without that backup it leaves the gateway alone until you send a
+  command yourself.
+- When a repair fails, the wait until the next attempt doubles (up to one
+  day). A problem the app cannot fix therefore never turns into restarting
+  your TV service over and over.
+- Everything that runs on the gateway has a time limit, so a hanging
+  connection or download cannot stall the watchdog.
+- When the app accepts a changed host key and its SSH key is then refused, it
+  does not send the password. That is exactly what an impostor gateway looks
+  like. Check the gateway and restart the app.
+- The fingerprint of the gateway's host key is written to the log when it is
+  new or changed. Compare it once with the gateway itself:
+  `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
+- **Recommended:** limit the app's key on the gateway to your Home Assistant
+  server. In `/root/.ssh/authorized_keys`, put this in front of the app's
+  line: `from="<IP of Home Assistant>",restrict ` (followed by a space). The
+  key then only works from that address and cannot set up tunnels.
+- Leave the SSH password empty when you do not need it, and keep "Auto
+  update" of the app off: an update gets root access to your gateway, so look
+  at what changes first.
 - The app uses the Home Assistant API only to set its three entities and to
   create notifications.
 
@@ -539,6 +775,8 @@ gateway once; the app takes its backup at the next check.
 **`repair_failed`** Open the log of the app; the output of the repair on the
 gateway is in there, prefixed with `[gateway]`. On the gateway itself
 `udm-iptv diagnose` and `journalctl -u udm-iptv` show more.
+The app tries again later by itself, with a growing wait. The `repair`
+command tries right away.
 
 **TV still does not work while the status is `ok`** The app checks the
 gateway, not the picture on your TV. Problems in the provider network, the

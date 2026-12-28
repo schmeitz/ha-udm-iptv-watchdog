@@ -40,6 +40,8 @@ waarop [udm-iptv](https://github.com/fabianishere/udm-iptv) draait.
 | 🛠️ **Herstelt** | Installeert udm-iptv opnieuw en zet je configuratie terug |
 | 🔔 **Meldt** | Drie entiteiten en een melding in Home Assistant, in het Nederlands of Engels |
 | ⚙️ **Stelt in** | Kies de IGMP-proxy en zet quickleave aan voor sneller zappen |
+| 📊 **Toont** | Kant-en-klare [dashboardkaart](dashboard/card-nl.yaml) voor je Home Assistant-dashboard |
+| 🔒 **Beveiligd** | Controleert het installatiepakket, beperkt herhaalde pogingen, zie [SECURITY.md](SECURITY.md) |
 
 ### Het probleem
 
@@ -61,6 +63,10 @@ installatie opnieuw uitvoert.
 - Laat je de IGMP-proxy kiezen en quickleave aan- of uitzetten, wat het
   zappen merkbaar vlotter kan maken. Uitleg staat in de
   [handleiding](udm_iptv_watchdog/DOCS.md).
+- Controleert het installatiepakket met een controlesom, herstelt pas nadat
+  udm-iptv één keer werkend is gezien en wacht steeds langer na een mislukte
+  poging.
+- Levert een kant-en-klare [dashboardkaart](dashboard/card-nl.yaml) mee.
 
 ### Installatie
 
@@ -126,6 +132,8 @@ uses [udm-iptv](https://github.com/fabianishere/udm-iptv).
 | 🛠️ **Repairs** | Reinstalls udm-iptv and restores your configuration |
 | 🔔 **Reports** | Three entities and a notification in Home Assistant, in English or Dutch |
 | ⚙️ **Tunes** | Choose the IGMP proxy and turn on quickleave for faster zapping |
+| 📊 **Shows** | Ready-made [dashboard card](dashboard/card-en.yaml) for your Home Assistant dashboard |
+| 🔒 **Secured** | Verifies the install package, limits repeated attempts, see [SECURITY.md](SECURITY.md) |
 
 ### The problem
 
@@ -146,6 +154,9 @@ stops working until someone logs in over SSH and runs the installer again.
 - Lets you choose the IGMP proxy and turn quickleave on or off, which can
   make zapping noticeably smoother. See the
   [documentation](udm_iptv_watchdog/DOCS.md).
+- Verifies the install package with a checksum, only repairs after it has
+  seen udm-iptv working once and waits longer after every failed attempt.
+- Comes with a ready-made [dashboard card](dashboard/card-en.yaml).
 
 ### Installation
 
